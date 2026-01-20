@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fuente de Datos Sociométricos</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Libraries for Export and Import -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        pastel: {
+                            bg: '#fdfbf7', // Warm white
+                            blue: '#e0f2fe', // Sky 100
+                            blueDark: '#7dd3fc', // Sky 300
+                            purple: '#f3e8ff', // Purple 100
+                            purpleDark: '#d8b4fe', // Purple 300
+                            green: '#dcfce7', // Green 100
+                            greenDark: '#86efac', // Green 300
+                            red: '#fee2e2', // Red 100
+                            redDark: '#fca5a5', // Red 300
+                            yellow: '#fef3c7', // Amber 100
+                            yellowDark: '#fcd34d', // Amber 300
+                            text: '#475569', // Slate 600
+                            heading: '#334155', // Slate 700
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        
+        /* Custom scrollbar */
+        .custom-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Animation */
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Soft button interactions */
+        .smile-btn { transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); transform: scale(1); }
+        .smile-btn:hover { transform: scale(1.15); }
+        .smile-btn:active { transform: scale(0.95); }
+        
+        /* Vertical Text */
+        .vertical-header-text {
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            white-space: nowrap;
+            text-align: left;
+        }
+
+        /* Glass effect for modals */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 via-purple-50 to-blue-50 min-h-screen text-slate-600">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+        
+        // --- Icons ---
+        const IconWrapper = ({ children, size = 24, className = "", ...props }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+                {children}
+            </svg>
+        );
+
+        const Save = (props) => <IconWrapper {...props}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></IconWrapper>;
+        const Upload = (props) => <IconWrapper {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></IconWrapper>;
+        const Download = (props) => <IconWrapper {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></IconWrapper>;
+        const FileText = (props) => <IconWrapper {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></IconWrapper>;
+        const Users = (props) => <IconWrapper {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></IconWrapper>;
+        const BarChart3 = (props) => <IconWrapper {...props}><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></IconWrapper>;
+        const Settings = (props) => <IconWrapper {...props}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.47a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></IconWrapper>;
+        const Smile = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></IconWrapper>;
+        const Frown = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></IconWrapper>;
+        const CheckCircle = (props) => <IconWrapper {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconWrapper>;
+        const AlertCircle = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></IconWrapper>;
+        const Trash2 = (props) => <IconWrapper {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></IconWrapper>;
+        const Activity = (props) => <IconWrapper {...props}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></IconWrapper>;
+        const Eye = (props) => <IconWrapper {...props}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></IconWrapper>;
+        const RotateCcw = (props) => <IconWrapper {...props}><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></IconWrapper>;
+        const HelpCircle = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></IconWrapper>;
+        const Zap = (props) => <IconWrapper {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></IconWrapper>;
+        const X = (props) => <IconWrapper {...props}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></IconWrapper>;
+
+        // --- Helper Constants ---
+        const GROUPS = [
+            "1º ESO A", "1º ESO B", "1º ESO C", "1º ESO D",
+            "2º ESO A", "2º ESO B", "2º ESO C", "2º ESO D",
+            "3º ESO A", "3º ESO B", "3º ESO C", "3º ESO D",
+            "4º ESO A", "4º ESO B", "4º ESO C", "4º ESO D",
+            "1º BACH A", "1º BACH B", "1º BACH C", "1º BACH D",
+            "2º BACH A", "2º BACH B", "2º BACH C", "2º BACH D"
+        ];
+
+        // --- Main Component ---
+        function App() {
+            const [activeTab, setActiveTab] = useState('config');
+            const [group, setGroup] = useState(GROUPS[0]);
+            const [students, setStudents] = useState([]);
+            const [sociometricData, setSociometricData] = useState({});
+            const [sociometricReasons, setSociometricReasons] = useState({});
+            const [perceivedData, setPerceivedData] = useState({});
+            const [perceivedReasons, setPerceivedReasons] = useState({});
+            const [notification, setNotification] = useState(null);
+
+            const showNotification = (msg, type = 'success') => {
+                setNotification({ msg, type });
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            const resetApp = () => {
+                if(window.confirm("¿Estás seguro de que quieres borrar TODOS los datos y reiniciar la aplicación?")) {
+                    setStudents([]);
+                    setSociometricData({});
+                    setSociometricReasons({});
+                    setPerceivedData({});
+                    setPerceivedReasons({});
+                    setGroup(GROUPS[0]);
+                    setActiveTab('config');
+                    showNotification("Aplicación reiniciada correctamente.", "success");
+                }
+            };
+
+            const renderContent = () => {
+                switch(activeTab) {
+                    case 'config': return <ConfigTab 
+                        group={group} setGroup={setGroup} 
+                        students={students} setStudents={setStudents} 
+                        setSociometricData={setSociometricData}
+                        setSociometricReasons={setSociometricReasons}
+                        setPerceivedData={setPerceivedData}
+                        setPerceivedReasons={setPerceivedReasons}
+                        showNotification={showNotification} 
+                    />;
+                    case 'data': return <DataTab 
+                        students={students} 
+                        sociometricData={sociometricData} setSociometricData={setSociometricData} 
+                        sociometricReasons={sociometricReasons} setSociometricReasons={setSociometricReasons}
+                        perceivedData={perceivedData} setPerceivedData={setPerceivedData} 
+                        perceivedReasons={perceivedReasons} setPerceivedReasons={setPerceivedReasons}
+                        showNotification={showNotification} />;
+                    case 'analysis': return <AnalysisTab 
+                        students={students} 
+                        sociometricData={sociometricData} sociometricReasons={sociometricReasons}
+                        perceivedData={perceivedData} perceivedReasons={perceivedReasons}
+                        />;
+                    case 'export': return <ExportTab 
+                        group={group} students={students} 
+                        sociometricData={sociometricData} sociometricReasons={sociometricReasons}
+                        perceivedData={perceivedData} perceivedReasons={perceivedReasons}
+                        onReset={resetApp}
+                        />;
+                    default: return <ConfigTab />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col items-center py-10 px-4">
+                    <header className="mb-8 text-center fade-in">
+                        <h1 className="text-4xl font-extrabold text-slate-800 mb-2 tracking-tight drop-shadow-sm">FUENTE DE DATOS SOCIOMÉTRICOS</h1>
+                        <p className="text-slate-500 font-medium text-lg">Herramienta de recolección y análisis de dinámicas grupales</p>
+                    </header>
+
+                    <div className="bg-white/80 backdrop-blur-md w-full max-w-7xl rounded-3xl shadow-xl overflow-hidden border border-white/50 flex flex-col md:flex-row min-h-[700px] fade-in">
+                        <nav className="w-full md:w-72 bg-gradient-to-b from-slate-50 to-white border-r border-slate-100 flex flex-col">
+                            <div className="p-4 space-y-2">
+                                <TabButton id="config" icon={<Settings size={20}/>} label="CONFIGURACIÓN" active={activeTab === 'config'} onClick={setActiveTab} />
+                                <TabButton id="data" icon={<Users size={20}/>} label="DATOS" active={activeTab === 'data'} onClick={setActiveTab} disabled={students.length === 0} />
+                                <TabButton id="analysis" icon={<BarChart3 size={20}/>} label="ANÁLISIS" active={activeTab === 'analysis'} onClick={setActiveTab} disabled={students.length === 0} />
+                                <TabButton id="export" icon={<Download size={20}/>} label="EXPORTACIÓN" active={activeTab === 'export'} onClick={setActiveTab} disabled={students.length === 0} />
+                            </div>
+                            
+                            <div className="mt-auto p-8 hidden md:block opacity-60">
+                                <div className="text-xs text-slate-400 text-center">
+                                    <p>v4.1.0 Pastel UI</p>
+                                    <p className="mt-1">© 2024 EduSociometría</p>
+                                    <p className="mt-2 font-semibold text-blue-400">El loco de la mochila</p>
+                                </div>
+                            </div>
+                        </nav>
+
+                        <main className="flex-1 p-10 overflow-y-auto custom-scroll relative bg-white/50">
+                            {notification && (
+                                <div className={`absolute top-6 right-6 px-6 py-3 rounded-2xl shadow-lg text-sm font-bold flex items-center gap-3 z-50 fade-in border ${notification.type === 'success' ? 'bg-green-100 text-green-700 border-green-200' : 'bg-red-100 text-red-700 border-red-200'}`}>
+                                    {notification.type === 'success' ? <CheckCircle size={20}/> : <AlertCircle size={20}/>}
+                                    {notification.msg}
+                                </div>
+                            )}
+                            {renderContent()}
+                        </main>
+                    </div>
+                </div>
+            );
+        }
+
+        const TabButton = ({ id, icon, label, active, onClick, disabled }) => (
+            <button 
+                onClick={() => !disabled && onClick(id)}
+                className={`w-full text-left px-6 py-4 flex items-center gap-4 transition-all rounded-2xl mb-1
+                    ${active 
+                        ? 'bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 font-bold shadow-sm ring-1 ring-blue-200' 
+                        : 'text-slate-500 hover:bg-slate-50 font-medium'} 
+                    ${disabled ? 'opacity-40 cursor-not-allowed hover:bg-transparent' : 'cursor-pointer'}
+                `}
+            >
+                {icon}
+                <span className="text-sm tracking-wide">{label}</span>
+            </button>
+        );
+
+        // --- Config Tab ---
+        const ConfigTab = ({ group, setGroup, students, setStudents, setSociometricData, setSociometricReasons, setPerceivedData, setPerceivedReasons, showNotification }) => {
+            const fileInputRef = useRef(null);
+            const [rawText, setRawText] = useState("");
+            const [showHelp, setShowHelp] = useState(false);
+
+            const handleFileUpload = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                    reader.onload = (evt) => {
+                        try {
+                            const data = new Uint8Array(evt.target.result);
+                            const wb = XLSX.read(data, { type: 'array' });
+                            const ws = wb.Sheets[wb.SheetNames[0]];
+                            const jsonData = XLSX.utils.sheet_to_json(ws, { header: 1 });
+                            const names = jsonData.flat().filter(n => n && typeof n === 'string' && n.trim().length > 0);
+                            if (names.length > 0) { setStudents(names); showNotification(`${names.length} alumnos importados de Excel.`, 'success'); } else { showNotification("Excel vacío.", 'error'); }
+                        } catch (err) { showNotification("Error crítico en Excel.", 'error'); }
+                        if(fileInputRef.current) fileInputRef.current.value = "";
+                    };
+                    reader.readAsArrayBuffer(file);
+                } else {
+                    reader.onload = (evt) => {
+                        const lines = evt.target.result.split(/\r?\n/).filter(l => l.trim().length > 0);
+                        if (lines.length > 0) { setStudents(lines); showNotification(`${lines.length} alumnos importados.`, 'success'); }
+                        if(fileInputRef.current) fileInputRef.current.value = "";
+                    };
+                    reader.readAsText(file);
+                }
+            };
+
+            const handleManualSave = () => {
+                const lines = rawText.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length > 0) { setStudents(lines); showNotification("Lista guardada.", 'success'); setRawText(""); } else { showNotification("Campo vacío.", 'error'); }
+            };
+
+            const runQuickTest = () => {
+                const confirmMsg = students.length > 0 
+                    ? "¿Generar datos aleatorios para TODA la clase? Esto sobrescribirá los datos actuales."
+                    : "¿Cargar alumnos simulados y generar datos aleatorios para probar la herramienta?";
+
+                if(!window.confirm(confirmMsg)) return;
+                
+                let testStudents = [...students];
+                
+                // Si no hay alumnos, cargamos unos simulados
+                if (testStudents.length === 0) {
+                    testStudents = ["Ana García", "Beatriz López", "Carlos Ruiz", "Daniel Pérez", "Elena Gómez", "Fernando Díaz", "Gabriela Martín", "Hugo Fernández", "Inés Álvarez", "Javier Romero"];
+                    setStudents(testStudents);
+                }
+
+                const newSocial = {}, newSocialReasons = {}, newPerceived = {}, newPerceivedReasons = {};
+                const reasonsList = ["Es muy divertido", "Me ayuda mucho", "Jugamos juntos", "No hablamos mucho", "Es un poco ruidoso", "Compartimos aficiones"];
+                
+                testStudents.forEach(source => {
+                    newSocial[source] = {}; newSocialReasons[source] = {}; newPerceived[source] = {}; newPerceivedReasons[source] = {};
+                    testStudents.forEach(target => {
+                        if(source !== target) {
+                            if(Math.random() > 0.7) {
+                                const val = Math.random() > 0.5 ? 1 : -1;
+                                newSocial[source][target] = val;
+                                if(Math.random() > 0.5) newSocialReasons[source][target] = reasonsList[Math.floor(Math.random()*reasonsList.length)];
+                            }
+                            if(Math.random() > 0.7) {
+                                const val = Math.random() > 0.5 ? 1 : -1;
+                                newPerceived[source][target] = val;
+                                if(Math.random() > 0.5) newPerceivedReasons[source][target] = "Creo que " + reasonsList[Math.floor(Math.random()*reasonsList.length)].toLowerCase();
+                            }
+                        }
+                    });
+                });
+                
+                setSociometricData(newSocial); setSociometricReasons(newSocialReasons);
+                setPerceivedData(newPerceived); setPerceivedReasons(newPerceivedReasons);
+                showNotification("Prueba rápida generada. Ve a la pestaña DATOS o ANÁLISIS.", "success");
+            };
+
+            return (
+                <div className="space-y-8 fade-in relative">
+                    {/* Help Modal */}
+                    {showHelp && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/20 backdrop-blur-sm animate-in fade-in zoom-in duration-200">
+                            <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-8 relative border border-white/50">
+                                <button onClick={() => setShowHelp(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X/></button>
+                                <h3 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2"><HelpCircle className="text-blue-500"/> Guía Rápida</h3>
+                                <div className="space-y-4 text-slate-600 leading-relaxed">
+                                    <p><span className="font-bold text-blue-600">1. Configura:</span> Sube la lista de alumnos en esta pantalla.</p>
+                                    <p><span className="font-bold text-blue-600">2. Recoge Datos:</span> Ve a la pestaña DATOS y que cada alumno rellene su parte.</p>
+                                    <p><span className="font-bold text-purple-600">3. Analiza:</span> Observa los resultados en ANÁLISIS.</p>
+                                    <p><span className="font-bold text-slate-800">4. Exporta:</span> Descarga informes PDF o Excel.</p>
+                                </div>
+                                <button onClick={() => setShowHelp(false)} className="mt-8 w-full py-3 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700 transition-colors">¡Entendido!</button>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex justify-between items-start">
+                        <SectionTitle title="Configuración del Grupo" subtitle="Defina el grupo y cargue el listado de participantes." />
+                        <div className="flex gap-3">
+                            <button onClick={runQuickTest} className="flex items-center gap-2 bg-yellow-100 hover:bg-yellow-200 text-yellow-700 px-4 py-2 rounded-xl font-bold text-sm transition-colors shadow-sm" title="Rellenar datos aleatorios">
+                                <Zap size={18}/> <span className="hidden md:inline">Prueba Rápida</span>
+                            </button>
+                            <button onClick={() => setShowHelp(true)} className="flex items-center gap-2 bg-blue-100 hover:bg-blue-200 text-blue-700 px-4 py-2 rounded-xl font-bold text-sm transition-colors shadow-sm">
+                                <HelpCircle size={18}/> <span className="hidden md:inline">Instrucciones</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="bg-pastel-blue rounded-3xl p-8 shadow-sm border border-blue-100">
+                            <h3 className="font-bold text-slate-700 mb-4 flex items-center gap-2 text-lg"><Users className="text-blue-500"/> Grupo</h3>
+                            <select value={group} onChange={(e) => setGroup(e.target.value)} className="block w-full rounded-xl border-slate-200 shadow-sm bg-white py-3 px-4 text-slate-700 focus:ring-2 focus:ring-blue-200 outline-none transition-shadow">{GROUPS.map(g => <option key={g} value={g}>{g}</option>)}</select>
+                        </div>
+                        <div className="bg-pastel-green rounded-3xl p-8 shadow-sm border border-green-100">
+                            <h3 className="font-bold text-slate-700 mb-4 flex items-center gap-2 text-lg"><FileText className="text-green-500"/> Alumnado</h3>
+                            <div className="border-2 border-dashed border-green-200 rounded-2xl p-6 text-center hover:bg-white/50 cursor-pointer transition-colors" onClick={() => fileInputRef.current.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); if(e.dataTransfer.files[0]) {fileInputRef.current.files=e.dataTransfer.files; handleFileUpload({target:{files:e.dataTransfer.files}});}}}>
+                                <input type="file" ref={fileInputRef} className="hidden" accept=".xlsx,.xls,.csv,.txt,.pdf" onChange={handleFileUpload}/>
+                                <Upload className="mx-auto h-10 w-10 text-green-400 mb-2" />
+                                <p className="text-sm font-semibold text-slate-600">Arrastra Excel aquí</p>
+                            </div>
+                            <div className="mt-4">
+                                <textarea className="w-full text-sm p-3 border-slate-200 rounded-xl focus:ring-green-200 outline-none" rows="3" placeholder="O pega nombres..." value={rawText} onChange={(e) => setRawText(e.target.value)}></textarea>
+                                <button onClick={handleManualSave} className="mt-2 w-full bg-white hover:bg-green-50 text-green-700 font-bold py-2 px-4 rounded-xl shadow-sm transition-all text-xs uppercase tracking-wide">Guardar Manualmente</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="pt-6 flex justify-between items-center">
+                        <p className="text-slate-500 font-medium">Alumnos cargados: <span className="text-2xl font-bold text-slate-800 ml-2">{students.length}</span></p>
+                        <button className={`px-8 py-3 rounded-2xl font-bold text-white shadow-lg transition-transform active:scale-95 ${students.length > 0 ? 'bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600' : 'bg-slate-300 cursor-not-allowed'}`} onClick={() => students.length > 0 && showNotification("Datos guardados.", "success")}>Confirmar y Guardar</button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Tab 2: Data Collection ---
+        const DataTab = ({ students, sociometricData, setSociometricData, sociometricReasons, setSociometricReasons, perceivedData, setPerceivedData, perceivedReasons, setPerceivedReasons, showNotification }) => {
+            const [currentStudent, setCurrentStudent] = useState("");
+            const [tempSocial, setTempSocial] = useState({});
+            const [tempSocialReasons, setTempSocialReasons] = useState({});
+            const [tempPerceived, setTempPerceived] = useState({});
+            const [tempPerceivedReasons, setTempPerceivedReasons] = useState({});
+
+            useEffect(() => {
+                if (currentStudent) {
+                    setTempSocial(sociometricData[currentStudent] || {});
+                    setTempSocialReasons(sociometricReasons[currentStudent] || {});
+                    setTempPerceived(perceivedData[currentStudent] || {});
+                    setTempPerceivedReasons(perceivedReasons[currentStudent] || {});
+                } else {
+                    setTempSocial({}); setTempSocialReasons({}); setTempPerceived({}); setTempPerceivedReasons({});
+                }
+            }, [currentStudent]);
+
+            const toggleValue = (setter, target, val) => setter(p => { const n = {...p}; if(n[target]===val) delete n[target]; else n[target]=val; return n; });
+            const updateReason = (setter, target, text) => setter(p => ({...p, [target]: text}));
+
+            const handleSave = () => {
+                if (!currentStudent) return;
+                setSociometricData(p => ({...p, [currentStudent]: tempSocial}));
+                setSociometricReasons(p => ({...p, [currentStudent]: tempSocialReasons}));
+                setPerceivedData(p => ({...p, [currentStudent]: tempPerceived}));
+                setPerceivedReasons(p => ({...p, [currentStudent]: tempPerceivedReasons}));
+                showNotification(`Datos de ${currentStudent} guardados`, 'success');
+                const idx = students.indexOf(currentStudent);
+                if (idx < students.length - 1) setCurrentStudent(students[idx + 1]);
+                else { showNotification("¡Clase completada!", "success"); setCurrentStudent(""); }
+            };
+
+            const progress = Math.round((Object.keys(sociometricData).length / students.length) * 100);
+
+            return (
+                <div className="space-y-6 fade-in h-full flex flex-col relative">
+                    <div className="flex justify-between items-start">
+                        <SectionTitle title="Recogida de Datos" subtitle="Evaluación cruzada, autopercepción y motivos." />
+                    </div>
+
+                    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm sticky top-0 z-10">
+                        <div className="flex justify-between items-center mb-4">
+                            <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Nombre del alumno/a (Encuestado):</label>
+                            <span className="text-xs font-bold text-blue-500 bg-blue-50 px-2 py-1 rounded-lg">{progress}% Completado</span>
+                        </div>
+                        <div className="relative">
+                            <select value={currentStudent} onChange={(e) => setCurrentStudent(e.target.value)} className="block w-full rounded-2xl border-slate-200 bg-slate-50 border py-3 px-4 text-slate-800 font-medium focus:ring-2 focus:ring-blue-200 outline-none text-lg appearance-none">
+                                <option value="">-- Seleccionar Alumno --</option>
+                                {students.map(s => <option key={s} value={s}>{s} {sociometricData[s] ? "✅" : ""}</option>)}
+                            </select>
+                            <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-slate-400">▼</div>
+                        </div>
+                        <div className="w-full bg-slate-100 h-2 mt-4 rounded-full overflow-hidden">
+                            <div className="bg-gradient-to-r from-blue-400 to-purple-400 h-full transition-all duration-500" style={{width: `${progress}%`}}></div>
+                        </div>
+                    </div>
+
+                    {currentStudent && (
+                        <div className="flex-1 overflow-hidden flex flex-col space-y-8 pb-8 animate-in slide-in-from-bottom-4 duration-500">
+                            
+                            {/* SECTION 1 */}
+                            <div className="bg-pastel-blue rounded-3xl p-6 border border-blue-100 shadow-sm">
+                                <h3 className="font-bold text-blue-800 mb-6 flex items-center gap-2 text-xl">
+                                    <div className="bg-white p-2 rounded-full shadow-sm"><Eye size={24} className="text-blue-500"/></div>
+                                    1. Señala aquellas/os compañeras/os que...
+                                </h3>
+                                <div className="overflow-x-auto bg-white rounded-2xl border border-blue-50 shadow-sm">
+                                    <table className="min-w-full">
+                                        <thead>
+                                            <tr className="bg-blue-50/50 border-b border-blue-100">
+                                                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider w-1/4">Compañero/a</th>
+                                                <th className="px-2 py-4 text-center text-xs font-bold text-green-600 uppercase tracking-wider">Te gustan más como amigas/os...</th>
+                                                <th className="px-2 py-4 text-center text-xs font-bold text-red-600 uppercase tracking-wider">Te gustan menos como amigas/os...</th>
+                                                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider w-1/3">Motivo (Opcional)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-50">
+                                            {students.filter(s => s !== currentStudent).map(target => {
+                                                const val = tempSocial[target];
+                                                return (
+                                                    <tr key={target} className="hover:bg-slate-50 transition-colors group">
+                                                        <td className="px-6 py-3 text-sm font-medium text-slate-700">{target}</td>
+                                                        <td className="px-2 py-3 text-center"><button onClick={() => toggleValue(setTempSocial, target, 1)} className={`smile-btn p-2 rounded-xl transition-all ${val === 1 ? 'bg-green-100 text-green-600 shadow-inner' : 'text-slate-200 hover:text-green-300'}`}>{val === 1 ? <Smile size={32} fill="currentColor" fillOpacity={0.2}/> : <Smile size={32}/>}</button></td>
+                                                        <td className="px-2 py-3 text-center"><button onClick={() => toggleValue(setTempSocial, target, -1)} className={`smile-btn p-2 rounded-xl transition-all ${val === -1 ? 'bg-red-100 text-red-600 shadow-inner' : 'text-slate-200 hover:text-red-300'}`}>{val === -1 ? <Frown size={32} fill="currentColor" fillOpacity={0.2}/> : <Frown size={32}/>}</button></td>
+                                                        <td className="px-6 py-3"><input type="text" className="w-full text-sm bg-slate-50 border-transparent focus:bg-white focus:border-blue-200 focus:ring-2 focus:ring-blue-100 rounded-xl px-4 py-2 transition-all outline-none placeholder:text-slate-300" placeholder="Escribe aquí..." value={tempSocialReasons[target] || ""} onChange={(e) => updateReason(setTempSocialReasons, target, e.target.value)}/></td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            {/* SECTION 2 */}
+                            <div className="bg-pastel-purple rounded-3xl p-6 border border-purple-100 shadow-sm">
+                                <h3 className="font-bold text-purple-800 mb-6 flex items-center gap-2 text-xl">
+                                    <div className="bg-white p-2 rounded-full shadow-sm"><Activity size={24} className="text-purple-500"/></div>
+                                    2. Señala aquellas/os compañeras/os a quienes crees que...
+                                </h3>
+                                <div className="overflow-x-auto bg-white rounded-2xl border border-purple-50 shadow-sm">
+                                    <table className="min-w-full">
+                                        <thead>
+                                            <tr className="bg-purple-50/50 border-b border-purple-100">
+                                                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider w-1/4">Compañero/a</th>
+                                                <th className="px-2 py-4 text-center text-xs font-bold text-purple-600 uppercase tracking-wider">Les gusto como amigas/os...</th>
+                                                <th className="px-2 py-4 text-center text-xs font-bold text-purple-600/60 uppercase tracking-wider">Les gusto menos como amigas/os...</th>
+                                                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider w-1/3">Indica el motivo</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-50">
+                                            {students.filter(s => s !== currentStudent).map(target => {
+                                                const val = tempPerceived[target];
+                                                return (
+                                                    <tr key={target} className="hover:bg-slate-50 transition-colors">
+                                                        <td className="px-6 py-3 text-sm font-medium text-slate-700">{target}</td>
+                                                        <td className="px-2 py-3 text-center"><button onClick={() => toggleValue(setTempPerceived, target, 1)} className={`smile-btn p-2 rounded-xl transition-all ${val === 1 ? 'bg-purple-100 text-purple-600 shadow-inner' : 'text-slate-200 hover:text-purple-300'}`}>{val === 1 ? <Smile size={32} fill="currentColor" fillOpacity={0.2}/> : <Smile size={32}/>}</button></td>
+                                                        <td className="px-2 py-3 text-center"><button onClick={() => toggleValue(setTempPerceived, target, -1)} className={`smile-btn p-2 rounded-xl transition-all ${val === -1 ? 'bg-purple-100 text-purple-400 shadow-inner' : 'text-slate-200 hover:text-purple-300'}`}>{val === -1 ? <Frown size={32} fill="currentColor" fillOpacity={0.2}/> : <Frown size={32}/>}</button></td>
+                                                        <td className="px-6 py-3"><input type="text" className="w-full text-sm bg-slate-50 border-transparent focus:bg-white focus:border-purple-200 focus:ring-2 focus:ring-purple-100 rounded-xl px-4 py-2 transition-all outline-none placeholder:text-slate-300" placeholder="¿Por qué lo crees?" value={tempPerceivedReasons[target] || ""} onChange={(e) => updateReason(setTempPerceivedReasons, target, e.target.value)}/></td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            
+                            <div className="pt-4">
+                                <button onClick={handleSave} className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-blue-200 transform transition-all active:scale-[0.98] flex justify-center items-center gap-3 text-lg">
+                                    <Save size={24} /> Guardar Todo y Continuar
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    {!currentStudent && <div className="text-center py-32 text-slate-400 bg-white/50 rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center"><Users size={64} className="mb-6 opacity-30"/><p className="text-xl font-medium">Seleccione un alumno arriba para comenzar.</p></div>}
+                </div>
+            );
+        };
+
+        // --- Analysis Tab ---
+        const AnalysisTab = ({ students, sociometricData, sociometricReasons, perceivedData, perceivedReasons }) => {
+            const summaryStats = useMemo(() => {
+                return students.map(target => {
+                    let pos = 0, neg = 0, reasonsRx = [];
+                    students.forEach(source => {
+                        if (source === target) return;
+                        const val = sociometricData[source]?.[target];
+                        if (val === 1) pos++; else if (val === -1) neg++;
+                        const reason = sociometricReasons[source]?.[target];
+                        if(reason) reasonsRx.push(`${source}: ${reason}`);
+                    });
+                    
+                    let pPos = 0, pNeg = 0, reasonsPx = [];
+                    const myP = perceivedData[target] || {};
+                    const myPR = perceivedReasons[target] || {};
+                    Object.entries(myP).forEach(([s,v]) => { if(v===1) pPos++; else if(v===-1) pNeg++; });
+                    Object.entries(myPR).forEach(([s,t]) => { if(t) reasonsPx.push(`${s}: ${t}`); });
+
+                    return { name: target, pos, neg, pPos, pNeg, reasonsRx, reasonsPx };
+                });
+            }, [students, sociometricData, sociometricReasons, perceivedData, perceivedReasons]);
+
+            const getCell = (matrix, s, t) => {
+                if (s === t) return <span className="text-slate-200 text-xs">●</span>;
+                const val = matrix[s]?.[t];
+                if (val === 1) return <span className="text-green-400 text-xl font-bold">●</span>;
+                if (val === -1) return <span className="text-red-400 text-xl font-bold">●</span>;
+                return <span className="text-slate-100 text-xs">·</span>;
+            };
+
+            return (
+                <div className="space-y-12 fade-in h-full flex flex-col">
+                    <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
+                        <SectionTitle title="Matriz Real (Sociograma)" subtitle="Votos reales emitidos." />
+                        <div className="overflow-auto custom-scroll max-h-[500px] border border-slate-100 rounded-2xl">
+                            <MatrixTable students={students} getCell={(s,t) => getCell(sociometricData, s, t)} />
+                        </div>
+                    </div>
+
+                    <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
+                        <SectionTitle title="Matriz Autopercepción" subtitle="Lo que creen recibir." />
+                        <div className="overflow-auto custom-scroll max-h-[500px] border border-slate-100 rounded-2xl">
+                            <MatrixTable students={students} getCell={(s,t) => getCell(perceivedData, s, t)} />
+                        </div>
+                    </div>
+
+                    <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
+                        <h3 className="font-bold text-slate-800 mb-6 flex items-center gap-2 text-xl"><Activity className="text-blue-500"/> Resumen Global</h3>
+                        <div className="overflow-x-auto border border-slate-100 rounded-2xl">
+                            <table className="min-w-full text-sm">
+                                <thead className="bg-slate-50">
+                                    <tr>
+                                        <th className="px-4 py-4 text-left font-bold text-slate-500 uppercase tracking-wider">Alumno/a</th>
+                                        <th className="px-2 py-4 text-center font-bold text-green-600 bg-green-50/50">Recib.(+)</th>
+                                        <th className="px-2 py-4 text-center font-bold text-red-600 bg-red-50/50">Recib.(-)</th>
+                                        <th className="px-2 py-4 text-center font-bold text-blue-600 bg-blue-50/50 border-l border-white">Cree (+)</th>
+                                        <th className="px-2 py-4 text-center font-bold text-orange-600 bg-orange-50/50">Cree (-)</th>
+                                        <th className="px-6 py-4 text-left font-bold text-slate-500 uppercase tracking-wider bg-slate-50/50 border-l border-white min-w-[300px]">Motivos Reales</th>
+                                        <th className="px-6 py-4 text-left font-bold text-slate-500 uppercase tracking-wider bg-slate-50/50 border-l border-white min-w-[300px]">Motivos Percibidos</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                    {summaryStats.map((st, i) => (
+                                        <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                            <td className="px-4 py-3 font-medium text-slate-700">{st.name}</td>
+                                            <td className="px-2 py-3 text-center text-green-600 font-bold bg-green-50/20">{st.pos}</td>
+                                            <td className="px-2 py-3 text-center text-red-600 font-bold bg-red-50/20">{st.neg}</td>
+                                            <td className="px-2 py-3 text-center text-blue-600 font-bold border-l border-white bg-blue-50/20">{st.pPos}</td>
+                                            <td className="px-2 py-3 text-center text-orange-600 font-bold bg-orange-50/20">{st.pNeg}</td>
+                                            <td className="px-6 py-3 border-l border-white text-xs text-slate-500">
+                                                <div className="max-h-24 overflow-y-auto custom-scroll">
+                                                    {st.reasonsRx.length>0 ? st.reasonsRx.map((r,k)=><div key={k} className="mb-1 pb-1 border-b border-dashed border-slate-100 last:border-0">{r}</div>) : '-'}
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-3 border-l border-white text-xs text-slate-500">
+                                                <div className="max-h-24 overflow-y-auto custom-scroll">
+                                                    {st.reasonsPx.length>0 ? st.reasonsPx.map((r,k)=><div key={k} className="mb-1 pb-1 border-b border-dashed border-slate-100 last:border-0">{r}</div>) : '-'}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const MatrixTable = ({ students, getCell }) => (
+            <table className="min-w-full">
+                <thead className="bg-slate-50 sticky top-0 z-10">
+                    <tr>
+                        <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 bg-slate-50 sticky left-0 z-20 w-48 border-b border-slate-200">Emisor \ Receptor</th>
+                        {students.map((s, i) => (
+                            <th key={i} className="px-1 py-2 text-center text-xs font-medium text-slate-400 border-b border-slate-200 align-bottom h-32">
+                                <div className="vertical-header-text mx-auto w-6 flex items-center gap-2"><span className="font-bold text-slate-600">{i+1}.</span><span className="truncate max-w-[100px]">{s}</span></div>
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                    {students.map((source, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                            <td className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-50 sticky left-0 z-10 border-r border-slate-200"><span className="text-slate-400 mr-2">{i+1}.</span><span className="truncate w-36 inline-block align-bottom" title={source}>{source}</span></td>
+                            {students.map((target, j) => <td key={j} className="px-1 py-1 text-center border-l border-slate-50">{getCell(source, target)}</td>)}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+
+        // --- Export Tab ---
+        const ExportTab = ({ group, students, sociometricData, sociometricReasons, perceivedData, perceivedReasons, onReset }) => {
+            const generatePDF = (type) => {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF('l'); 
+                const pageWidth = doc.internal.pageSize.getWidth();
+                doc.setFillColor(41, 128, 185); 
+                doc.rect(0, 0, pageWidth, 40, 'F');
+                doc.setFont("helvetica", "bold"); doc.setTextColor(255, 255, 255); doc.setFontSize(24);
+                doc.text("INFORME SOCIOMÉTRICO", pageWidth / 2, 25, { align: "center" });
+                doc.setTextColor(50, 50, 50); doc.setFontSize(30);
+                const tMap = { 'auto': "AUTOPERCEPCIÓN", 'contrast': "CONTRASTE", 'social': "PERCEPCIÓN SOCIAL" };
+                doc.text(tMap[type], pageWidth / 2, 80, { align: "center" });
+                doc.setFontSize(14); doc.text(`Grupo: ${group} | ${new Date().toLocaleDateString()}`, pageWidth / 2, 100, { align: "center" });
+                doc.addPage();
+                
+                let head = [], body = [];
+                if (type === 'auto') {
+                    doc.text("Autopercepción y Motivos", 14, 20);
+                    head = [['Alumno', 'Sobre', 'Voto', 'Motivo']];
+                    students.forEach(s => students.forEach(t => { if(s!==t && (perceivedData[s]?.[t]!==undefined || perceivedReasons[s]?.[t])) body.push([s, t, perceivedData[s]?.[t]===1?'+':perceivedData[s]?.[t]===-1?'-':'', perceivedReasons[s]?.[t]||'']); }));
+                } else if (type === 'social') {
+                    doc.text("Social Real y Motivos", 14, 20);
+                    head = [['Emisor', 'Receptor', 'Voto', 'Motivo']];
+                    students.forEach(s => students.forEach(t => { if(s!==t && (sociometricData[s]?.[t]!==undefined || sociometricReasons[s]?.[t])) body.push([s, t, sociometricData[s]?.[t]===1?'+':sociometricData[s]?.[t]===-1?'-':'', sociometricReasons[s]?.[t]||'']); }));
+                } else {
+                    doc.text("Contraste", 14, 20);
+                    head = [['Alumno', 'Recib(+)', 'Recib(-)', 'Cree(+)', 'Cree(-)', 'Dif(+)']];
+                    body = students.map(t => {
+                        let pos=0,neg=0,pPos=0,pNeg=0;
+                        students.forEach(s => { if(s!==t) { const v=sociometricData[s]?.[t]; if(v===1)pos++;if(v===-1)neg++; } });
+                        Object.values(perceivedData[t]||{}).forEach(v=>{if(v===1)pPos++;if(v===-1)pNeg++;});
+                        return [t, pos, neg, pPos, pNeg, pPos-pos];
+                    });
+                }
+                doc.autoTable({ startY: 25, head, body, theme: 'grid', headStyles: { fillColor: [41, 128, 185] } });
+                doc.save(`Sociometria_${type}.pdf`);
+            };
+
+            const generateExcel = (type) => {
+                let csv = "data:text/csv;charset=utf-8,";
+                if(type === 'contrast') {
+                    csv += "Alumno,Real_Pos,Real_Neg,Cree_Pos,Cree_Neg,Dif,Motivos_Real,Motivos_Cree\n";
+                    students.forEach(t => {
+                        let pos=0,neg=0,pPos=0,pNeg=0, rR=[], pR=[];
+                        students.forEach(s => { if(s!==t) { const v=sociometricData[s]?.[t]; if(v===1)pos++;if(v===-1)neg++; if(sociometricReasons[s]?.[t]) rR.push(`${s}:${sociometricReasons[s][t]}`); } });
+                        const myP = perceivedData[t]||{}; const myPR = perceivedReasons[t]||{};
+                        Object.values(myP).forEach(v=>{if(v===1)pPos++;if(v===-1)pNeg++;});
+                        Object.entries(myPR).forEach(([k,v])=>{if(v)pR.push(`${k}:${v}`);});
+                        csv += `"${t}",${pos},${neg},${pPos},${pNeg},${pPos-pos},"${rR.join('|')}","${pR.join('|')}"\n`;
+                    });
+                } else {
+                    csv += "Emisor,Receptor,Voto,Motivo\n";
+                    const data = type==='auto'?perceivedData:sociometricData;
+                    const reas = type==='auto'?perceivedReasons:sociometricReasons;
+                    students.forEach(s => students.forEach(t => { if(s!==t && (data[s]?.[t]!==undefined || reas[s]?.[t])) csv += `"${s}","${t}",${data[s]?.[t]||""},"${reas[s]?.[t]||""}"\n`; }));
+                }
+                const link = document.createElement("a"); link.href = encodeURI(csv); link.download = `Sociometria_${type}.csv`; document.body.appendChild(link); link.click();
+            };
+
+            return (
+                <div className="space-y-8 fade-in h-full flex flex-col items-center">
+                    <SectionTitle title="Centro de Informes" subtitle="Descarga de resultados y mantenimiento." center />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-5xl">
+                        <ExportCard title="Informe General" color="blue" onPdf={()=>generatePDF('social')} onCsv={()=>generateExcel('social')} desc="Datos reales y motivos (Social)." icon={<Users className="text-blue-500"/>} />
+                        <ExportCard title="Autopercepción" color="purple" onPdf={()=>generatePDF('auto')} onCsv={()=>generateExcel('auto')} desc="Lo que creen recibir y por qué." icon={<Eye className="text-purple-500"/>} />
+                        <ExportCard title="Contraste Global" color="slate" onPdf={()=>generatePDF('contrast')} onCsv={()=>generateExcel('contrast')} desc="Comparativa Realidad vs Percepción." icon={<Activity className="text-slate-500"/>} />
+                        <div className="col-span-1 md:col-span-2 mt-4 bg-red-50 rounded-3xl p-6 border border-red-100 flex flex-col md:flex-row justify-between items-center gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-white p-3 rounded-full shadow-sm text-red-500"><AlertCircle/></div>
+                                <div><h4 className="font-bold text-red-800">Zona de Reinicio</h4><p className="text-red-600/80 text-sm">Borrar todo y empezar nuevo grupo.</p></div>
+                            </div>
+                            <button onClick={onReset} className="bg-white text-red-600 border border-red-200 hover:bg-red-600 hover:text-white font-bold py-3 px-6 rounded-xl transition-all shadow-sm flex items-center gap-2"><RotateCcw size={18}/> Reiniciar App</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const ExportCard = ({ title, color, onPdf, onCsv, desc, icon }) => (
+            <div className={`bg-white p-6 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition-all`}>
+                <div className="flex items-center gap-3 mb-4">
+                    <div className={`p-3 rounded-2xl bg-${color}-50`}>{icon}</div>
+                    <div><h3 className={`font-bold text-slate-700 text-lg`}>{title}</h3><p className="text-xs text-slate-400">{desc}</p></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    <button onClick={onPdf} className={`flex justify-center items-center gap-2 bg-${color}-50 text-${color}-600 hover:bg-${color}-100 py-3 rounded-xl font-bold text-sm transition-colors`}><FileText size={16}/> PDF</button>
+                    <button onClick={onCsv} className="flex justify-center items-center gap-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 py-3 rounded-xl font-bold text-sm transition-colors"><BarChart3 size={16}/> Excel</button>
+                </div>
+            </div>
+        );
+
+        const SectionTitle = ({ title, subtitle, center }) => (
+            <div className={`mb-8 ${center ? 'text-center' : ''}`}>
+                <h2 className="text-2xl font-bold text-slate-800 tracking-tight">{title}</h2>
+                <p className="text-slate-500 mt-1 font-medium">{subtitle}</p>
+            </div>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
